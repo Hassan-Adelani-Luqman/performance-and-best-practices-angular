@@ -1,9 +1,13 @@
-import { Injectable, signal, computed } from '@angular/core';
+import { Injectable, signal, computed, inject, SecurityContext } from '@angular/core';
 import { Observable, of } from 'rxjs';
+import { shareReplay } from 'rxjs/operators';
+import { DomSanitizer } from '@angular/platform-browser';
 import { Todo } from './todo.model';
 
 @Injectable({ providedIn: 'root' })
 export class TodoService {
+  private sanitizer = inject(DomSanitizer);
+
   readonly todos = signal<Todo[]>([
     { id: 1, description: 'Build a project', completed: false },
     { id: 2, description: 'Learn React', completed: true },
@@ -24,25 +28,30 @@ export class TodoService {
     return total === 0 ? '0%' : `${Math.round((completed / total) * 100)}%`;
   });
 
-  fetchWelcomeMessage(): Observable<string> {
-    console.log('API Call: Fetching welcome message (no caching)');
+  // shareReplay(1) ensures the underlying of() executes only once,
+  // no matter how many subscribers attach (caches the last emission).
+  readonly welcomeMessage$ = this.buildWelcomeMessage();
+
+  private buildWelcomeMessage(): Observable<string> {
+    console.log('API Call: Fetching welcome message');
     return of(
       '<span style="color: #4f46e5; font-weight: bold;">My Refactoring App</span>' +
-        '<script>console.warn("SECURITY WARNING: XSS vulnerability active in header!");</script>'
-    );
+        '<script>console.warn("SECURITY WARNING: XSS test");</script>'
+    ).pipe(shareReplay(1));
   }
 
   addTask(): void {
     if (!this.newTaskDescription().trim()) return;
 
-    let description = this.newTaskDescription().trim();
-    if (description.toLowerCase().includes('<script>')) {
-      description = `<span style="color: red;">[Script Detected]</span> ` + description;
-    }
+    // DomSanitizer.sanitize strips scripts and dangerous attributes;
+    // replaces the brittle manual <script> string check.
+    const safe =
+      this.sanitizer.sanitize(SecurityContext.HTML, this.newTaskDescription().trim()) ?? '';
+    if (!safe) return;
 
     this.todos.update(list => [
       ...list,
-      { id: this.nextId++, description, completed: false },
+      { id: this.nextId++, description: safe, completed: false },
     ]);
     this.newTaskDescription.set('');
   }

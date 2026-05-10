@@ -1,14 +1,13 @@
-import { Component, OnInit, OnDestroy, inject, ChangeDetectionStrategy, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, inject, ChangeDetectionStrategy, SecurityContext } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Subscription } from 'rxjs';
-import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { map } from 'rxjs/operators';
+import { DomSanitizer } from '@angular/platform-browser';
 import { TodoService } from './todo.service';
-import { Todo } from './todo.model';
 
 @Component({
   selector: 'app-root',
-  imports: [CommonModule, FormsModule],
+  imports: [FormsModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="max-w-xl mx-auto p-4 bg-gray-50 min-h-screen">
@@ -23,7 +22,7 @@ import { Todo } from './todo.model';
           (ngModelChange)="todoService.newTaskDescription.set($event)"
           (keyup.enter)="todoService.addTask()"
           placeholder="What needs to be done? (Try adding a script tag!)"
-          class="flex-grow p-3 border border-gray-300 rounded-l-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          class="grow p-3 border border-gray-300 rounded-l-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
         />
         <button
           (click)="todoService.addTask()"
@@ -65,68 +64,60 @@ import { Todo } from './todo.model';
 
       <h2 class="text-xl font-semibold text-gray-800 mb-4">Active ({{ todoService.stats().pending }})</h2>
       <div class="space-y-3 mb-8">
-        <ng-container *ngFor="let todo of todoService.todos(); trackBy: trackByFn">
-          <div
-            *ngIf="!todo.completed"
-            class="flex items-center justify-between bg-white p-4 rounded-xl shadow-md transition duration-150 border border-gray-100 hover:shadow-lg"
-          >
-            <label class="flex items-center cursor-pointer flex-grow">
-              <input
-                type="checkbox"
-                [checked]="todo.completed"
-                (change)="todoService.toggleCompleted(todo)"
-                class="form-checkbox h-5 w-5 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500 mr-4"
-              />
-              <span class="text-gray-700" [innerHTML]="todo.description"></span>
-            </label>
-            <button
-              (click)="todoService.deleteTask(todo.id)"
-              class="ml-4 text-sm text-red-500 hover:text-red-700 p-2 rounded hover:bg-red-50 transition duration-150"
-            >
-              Delete
-            </button>
-          </div>
-        </ng-container>
-        <div
-          *ngIf="todoService.stats().pending === 0 && todoService.stats().total > 0"
-          class="text-center text-gray-500 p-4"
-        >
-          All caught up!
-        </div>
+        @for (todo of todoService.todos(); track todo.id) {
+          @if (!todo.completed) {
+            <div class="flex items-center justify-between bg-white p-4 rounded-xl shadow-md transition duration-150 border border-gray-100 hover:shadow-lg">
+              <label class="flex items-center cursor-pointer grow">
+                <input
+                  type="checkbox"
+                  [checked]="todo.completed"
+                  (change)="todoService.toggleCompleted(todo)"
+                  class="form-checkbox h-5 w-5 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500 mr-4"
+                />
+                <span class="text-gray-700" [innerHTML]="todo.description"></span>
+              </label>
+              <button
+                (click)="todoService.deleteTask(todo.id)"
+                class="ml-4 text-sm text-red-500 hover:text-red-700 p-2 rounded hover:bg-red-50 transition duration-150"
+              >
+                Delete
+              </button>
+            </div>
+          }
+        }
+        @if (todoService.stats().pending === 0 && todoService.stats().total > 0) {
+          <div class="text-center text-gray-500 p-4">All caught up!</div>
+        }
       </div>
 
       <h2 class="text-xl font-semibold text-gray-800 mb-4">
         Completed ({{ todoService.stats().completed }})
       </h2>
       <div class="space-y-3">
-        <ng-container *ngFor="let todo of todoService.todos(); trackBy: trackByFn">
-          <div
-            *ngIf="todo.completed"
-            class="flex items-center justify-between bg-white p-4 rounded-xl shadow-md transition duration-150 border border-gray-100 opacity-70"
-          >
-            <label class="flex items-center cursor-pointer flex-grow">
-              <input
-                type="checkbox"
-                [checked]="todo.completed"
-                (change)="todoService.toggleCompleted(todo)"
-                class="form-checkbox h-5 w-5 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500 mr-4"
-              />
-              <span class="text-gray-700 line-through" [innerHTML]="todo.description"></span>
-            </label>
-            <button
-              (click)="todoService.deleteTask(todo.id)"
-              class="ml-4 text-sm text-red-500 hover:text-red-700 p-2 rounded hover:bg-red-50 transition duration-150"
-            >
-              Delete
-            </button>
-          </div>
-        </ng-container>
-        <div
-          *ngIf="todoService.stats().completed === 0 && todoService.stats().total > 0"
-          class="text-center text-gray-500 p-4"
-        >
-          No completed tasks yet.
-        </div>
+        @for (todo of todoService.todos(); track todo.id) {
+          @if (todo.completed) {
+            <div class="flex items-center justify-between bg-white p-4 rounded-xl shadow-md transition duration-150 border border-gray-100 opacity-70">
+              <label class="flex items-center cursor-pointer grow">
+                <input
+                  type="checkbox"
+                  [checked]="todo.completed"
+                  (change)="todoService.toggleCompleted(todo)"
+                  class="form-checkbox h-5 w-5 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500 mr-4"
+                />
+                <span class="text-gray-700 line-through" [innerHTML]="todo.description"></span>
+              </label>
+              <button
+                (click)="todoService.deleteTask(todo.id)"
+                class="ml-4 text-sm text-red-500 hover:text-red-700 p-2 rounded hover:bg-red-50 transition duration-150"
+              >
+                Delete
+              </button>
+            </div>
+          }
+        }
+        @if (todoService.stats().completed === 0 && todoService.stats().total > 0) {
+          <div class="text-center text-gray-500 p-4">No completed tasks yet.</div>
+        }
       </div>
     </div>
   `,
@@ -161,24 +152,16 @@ import { Todo } from './todo.model';
     `,
   ],
 })
-export class App implements OnInit, OnDestroy {
+export class App {
   private sanitizer = inject(DomSanitizer);
   protected todoService = inject(TodoService);
 
-  readonly welcomeMessage = signal<SafeHtml>('Todo App');
-  private welcomeSub: Subscription | undefined;
-
-  ngOnInit(): void {
-    this.welcomeSub = this.todoService.fetchWelcomeMessage().subscribe((message: string) => {
-      this.welcomeMessage.set(this.sanitizer.bypassSecurityTrustHtml(message));
-    });
-  }
-
-  ngOnDestroy(): void {
-    this.welcomeSub?.unsubscribe();
-  }
-
-  trackByFn(_index: number, todo: Todo): number {
-    return todo.id;
-  }
+  // toSignal subscribes automatically and unsubscribes when the component
+  // is destroyed via DestroyRef — no manual Subscription or ngOnDestroy needed.
+  readonly welcomeMessage = toSignal(
+    this.todoService.welcomeMessage$.pipe(
+      map(msg => this.sanitizer.sanitize(SecurityContext.HTML, msg) ?? 'Todo App')
+    ),
+    { initialValue: 'Todo App' }
+  );
 }
