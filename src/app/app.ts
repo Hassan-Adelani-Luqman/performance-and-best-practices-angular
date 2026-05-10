@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, inject } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, ChangeDetectionStrategy, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
@@ -9,16 +9,18 @@ import { Todo } from './todo.model';
 @Component({
   selector: 'app-root',
   imports: [CommonModule, FormsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="max-w-xl mx-auto p-4 bg-gray-50 min-h-screen">
       <header class="text-center mb-8">
-        <h1 class="text-3xl font-extrabold text-gray-800" [innerHTML]="welcomeMessage"></h1>
+        <h1 class="text-3xl font-extrabold text-gray-800" [innerHTML]="welcomeMessage()"></h1>
         <p class="text-gray-500 mt-1">A legacy app built for refactoring practice</p>
       </header>
 
       <div class="flex mb-8">
         <input
-          [(ngModel)]="todoService.newTaskDescription"
+          [ngModel]="todoService.newTaskDescription()"
+          (ngModelChange)="todoService.newTaskDescription.set($event)"
           (keyup.enter)="todoService.addTask()"
           placeholder="What needs to be done? (Try adding a script tag!)"
           class="flex-grow p-3 border border-gray-300 rounded-l-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -34,15 +36,15 @@ import { Todo } from './todo.model';
       <div class="bg-white p-6 rounded-xl shadow-lg mb-8 border border-gray-200">
         <div class="flex justify-around items-center text-center mb-4">
           <div class="p-2">
-            <div class="text-3xl font-bold text-gray-800">{{ getStats().total }}</div>
+            <div class="text-3xl font-bold text-gray-800">{{ todoService.stats().total }}</div>
             <div class="text-sm text-gray-500">Total</div>
           </div>
           <div class="p-2">
-            <div class="text-3xl font-bold text-green-600">{{ getStats().completed }}</div>
+            <div class="text-3xl font-bold text-green-600">{{ todoService.stats().completed }}</div>
             <div class="text-sm text-gray-500">Completed</div>
           </div>
           <div class="p-2">
-            <div class="text-3xl font-bold text-red-500">{{ getStats().pending }}</div>
+            <div class="text-3xl font-bold text-red-500">{{ todoService.stats().pending }}</div>
             <div class="text-sm text-gray-500">Pending</div>
           </div>
         </div>
@@ -50,20 +52,20 @@ import { Todo } from './todo.model';
         <div class="mt-4">
           <div class="flex justify-between items-center mb-1">
             <span class="text-sm font-medium text-gray-700">Progress</span>
-            <span class="text-sm font-semibold text-gray-700">{{ getProgressPercentage() }}</span>
+            <span class="text-sm font-semibold text-gray-700">{{ todoService.progressPercentage() }}</span>
           </div>
           <div class="w-full bg-gray-200 rounded-full h-2.5">
             <div
               class="bg-indigo-600 h-2.5 rounded-full transition-all duration-300"
-              [style.width]="getProgressPercentage()"
+              [style.width]="todoService.progressPercentage()"
             ></div>
           </div>
         </div>
       </div>
 
-      <h2 class="text-xl font-semibold text-gray-800 mb-4">Active ({{ getStats().pending }})</h2>
+      <h2 class="text-xl font-semibold text-gray-800 mb-4">Active ({{ todoService.stats().pending }})</h2>
       <div class="space-y-3 mb-8">
-        <ng-container *ngFor="let todo of todoService.todos; trackBy: trackByFn">
+        <ng-container *ngFor="let todo of todoService.todos(); trackBy: trackByFn">
           <div
             *ngIf="!todo.completed"
             class="flex items-center justify-between bg-white p-4 rounded-xl shadow-md transition duration-150 border border-gray-100 hover:shadow-lg"
@@ -86,7 +88,7 @@ import { Todo } from './todo.model';
           </div>
         </ng-container>
         <div
-          *ngIf="getStats().pending === 0 && getStats().total > 0"
+          *ngIf="todoService.stats().pending === 0 && todoService.stats().total > 0"
           class="text-center text-gray-500 p-4"
         >
           All caught up!
@@ -94,10 +96,10 @@ import { Todo } from './todo.model';
       </div>
 
       <h2 class="text-xl font-semibold text-gray-800 mb-4">
-        Completed ({{ getStats().completed }})
+        Completed ({{ todoService.stats().completed }})
       </h2>
       <div class="space-y-3">
-        <ng-container *ngFor="let todo of todoService.todos; trackBy: trackByFn">
+        <ng-container *ngFor="let todo of todoService.todos(); trackBy: trackByFn">
           <div
             *ngIf="todo.completed"
             class="flex items-center justify-between bg-white p-4 rounded-xl shadow-md transition duration-150 border border-gray-100 opacity-70"
@@ -120,7 +122,7 @@ import { Todo } from './todo.model';
           </div>
         </ng-container>
         <div
-          *ngIf="getStats().completed === 0 && getStats().total > 0"
+          *ngIf="todoService.stats().completed === 0 && todoService.stats().total > 0"
           class="text-center text-gray-500 p-4"
         >
           No completed tasks yet.
@@ -163,35 +165,17 @@ export class App implements OnInit, OnDestroy {
   private sanitizer = inject(DomSanitizer);
   protected todoService = inject(TodoService);
 
-  welcomeMessage: SafeHtml = 'Todo App';
+  readonly welcomeMessage = signal<SafeHtml>('Todo App');
   private welcomeSub: Subscription | undefined;
 
   ngOnInit(): void {
     this.welcomeSub = this.todoService.fetchWelcomeMessage().subscribe((message: string) => {
-      this.welcomeMessage = this.sanitizer.bypassSecurityTrustHtml(message);
+      this.welcomeMessage.set(this.sanitizer.bypassSecurityTrustHtml(message));
     });
   }
 
   ngOnDestroy(): void {
-    if (this.welcomeSub) {
-      this.welcomeSub.unsubscribe();
-    }
-  }
-
-  getStats(): { total: number; completed: number; pending: number } {
-    const total = this.todoService.todos.length;
-    const completed = this.todoService.todos.filter(t => t.completed).length;
-    const pending = total - completed;
-
-    for (let i = 0; i < 10000; i++) {}
-
-    return { total, completed, pending };
-  }
-
-  getProgressPercentage(): string {
-    const stats = this.getStats();
-    if (stats.total === 0) return '0%';
-    return `${Math.round((stats.completed / stats.total) * 100)}%`;
+    this.welcomeSub?.unsubscribe();
   }
 
   trackByFn(_index: number, todo: Todo): number {

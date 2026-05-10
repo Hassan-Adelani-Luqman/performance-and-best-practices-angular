@@ -1,17 +1,28 @@
-import { Injectable } from '@angular/core';
+import { Injectable, signal, computed } from '@angular/core';
 import { Observable, of } from 'rxjs';
 import { Todo } from './todo.model';
 
 @Injectable({ providedIn: 'root' })
 export class TodoService {
-  todos: Todo[] = [
+  readonly todos = signal<Todo[]>([
     { id: 1, description: 'Build a project', completed: false },
     { id: 2, description: 'Learn React', completed: true },
-  ];
+  ]);
 
-  newTaskDescription = '';
+  readonly newTaskDescription = signal('');
 
   private nextId = 3;
+
+  readonly stats = computed(() => {
+    const list = this.todos();
+    const completed = list.filter(t => t.completed).length;
+    return { total: list.length, completed, pending: list.length - completed };
+  });
+
+  readonly progressPercentage = computed(() => {
+    const { total, completed } = this.stats();
+    return total === 0 ? '0%' : `${Math.round((completed / total) * 100)}%`;
+  });
 
   fetchWelcomeMessage(): Observable<string> {
     console.log('API Call: Fetching welcome message (no caching)');
@@ -22,26 +33,27 @@ export class TodoService {
   }
 
   addTask(): void {
-    if (!this.newTaskDescription.trim()) return;
+    if (!this.newTaskDescription().trim()) return;
 
-    let description = this.newTaskDescription.trim();
+    let description = this.newTaskDescription().trim();
     if (description.toLowerCase().includes('<script>')) {
       description = `<span style="color: red;">[Script Detected]</span> ` + description;
     }
 
-    this.todos.push({ id: this.nextId++, description, completed: false });
-    this.newTaskDescription = '';
+    this.todos.update(list => [
+      ...list,
+      { id: this.nextId++, description, completed: false },
+    ]);
+    this.newTaskDescription.set('');
   }
 
   toggleCompleted(todo: Todo): void {
-    const index = this.todos.findIndex(t => t.id === todo.id);
-    if (index !== -1) {
-      this.todos[index].completed = !this.todos[index].completed;
-      this.todos = [...this.todos];
-    }
+    this.todos.update(list =>
+      list.map(t => (t.id === todo.id ? { ...t, completed: !t.completed } : t))
+    );
   }
 
   deleteTask(id: number): void {
-    this.todos = this.todos.filter(t => t.id !== id);
+    this.todos.update(list => list.filter(t => t.id !== id));
   }
 }
