@@ -1,8 +1,10 @@
 import { Component, OnInit, OnDestroy, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Observable, Subscription, of } from 'rxjs';
+import { Subscription } from 'rxjs';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
+import { TodoService } from './todo.service';
+import { Todo } from './todo.model';
 
 @Component({
   selector: 'app-root',
@@ -16,13 +18,13 @@ import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 
       <div class="flex mb-8">
         <input
-          [(ngModel)]="newTaskDescription"
-          (keyup.enter)="addTask()"
+          [(ngModel)]="todoService.newTaskDescription"
+          (keyup.enter)="todoService.addTask()"
           placeholder="What needs to be done? (Try adding a script tag!)"
           class="flex-grow p-3 border border-gray-300 rounded-l-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
         />
         <button
-          (click)="addTask()"
+          (click)="todoService.addTask()"
           class="px-5 py-3 bg-gray-800 text-white font-semibold rounded-r-lg hover:bg-black transition duration-150"
         >
           Add
@@ -61,7 +63,7 @@ import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 
       <h2 class="text-xl font-semibold text-gray-800 mb-4">Active ({{ getStats().pending }})</h2>
       <div class="space-y-3 mb-8">
-        <ng-container *ngFor="let todo of todos">
+        <ng-container *ngFor="let todo of todoService.todos; trackBy: trackByFn">
           <div
             *ngIf="!todo.completed"
             class="flex items-center justify-between bg-white p-4 rounded-xl shadow-md transition duration-150 border border-gray-100 hover:shadow-lg"
@@ -70,13 +72,13 @@ import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
               <input
                 type="checkbox"
                 [checked]="todo.completed"
-                (change)="toggleCompleted(todo)"
+                (change)="todoService.toggleCompleted(todo)"
                 class="form-checkbox h-5 w-5 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500 mr-4"
               />
               <span class="text-gray-700" [innerHTML]="todo.description"></span>
             </label>
             <button
-              (click)="deleteTask(todo.id)"
+              (click)="todoService.deleteTask(todo.id)"
               class="ml-4 text-sm text-red-500 hover:text-red-700 p-2 rounded hover:bg-red-50 transition duration-150"
             >
               Delete
@@ -95,7 +97,7 @@ import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
         Completed ({{ getStats().completed }})
       </h2>
       <div class="space-y-3">
-        <ng-container *ngFor="let todo of todos">
+        <ng-container *ngFor="let todo of todoService.todos; trackBy: trackByFn">
           <div
             *ngIf="todo.completed"
             class="flex items-center justify-between bg-white p-4 rounded-xl shadow-md transition duration-150 border border-gray-100 opacity-70"
@@ -104,13 +106,13 @@ import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
               <input
                 type="checkbox"
                 [checked]="todo.completed"
-                (change)="toggleCompleted(todo)"
+                (change)="todoService.toggleCompleted(todo)"
                 class="form-checkbox h-5 w-5 text-indigo-600 rounded border-gray-300 focus:ring-indigo-500 mr-4"
               />
               <span class="text-gray-700 line-through" [innerHTML]="todo.description"></span>
             </label>
             <button
-              (click)="deleteTask(todo.id)"
+              (click)="todoService.deleteTask(todo.id)"
               class="ml-4 text-sm text-red-500 hover:text-red-700 p-2 rounded hover:bg-red-50 transition duration-150"
             >
               Delete
@@ -159,32 +161,13 @@ import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 })
 export class App implements OnInit, OnDestroy {
   private sanitizer = inject(DomSanitizer);
+  protected todoService = inject(TodoService);
 
-  public todos: any = [];
-  public newTaskDescription: string = '';
-  public welcomeMessage: SafeHtml = 'Todo App';
-  private nextId: number = 3;
-
+  welcomeMessage: SafeHtml = 'Todo App';
   private welcomeSub: Subscription | undefined;
 
-  constructor() {
-    console.log('App component initialized (Monolithic Structure)');
-  }
-
-  private simulateFetchWelcomeMessage(): Observable<string> {
-    console.log('API Call: Fetching welcome message (no caching)');
-    return of(
-      '<span style="color: #4f46e5; font-weight: bold;">My Refactoring App (Sanitized)</span><script>console.warn("SECURITY WARNING: XSS vulnerability active in header!");</script>'
-    );
-  }
-
   ngOnInit(): void {
-    this.todos = [
-      { id: 1, description: 'Build a project', completed: false },
-      { id: 2, description: 'Learn React', completed: true },
-    ];
-
-    this.welcomeSub = this.simulateFetchWelcomeMessage().subscribe((message: string) => {
+    this.welcomeSub = this.todoService.fetchWelcomeMessage().subscribe((message: string) => {
       this.welcomeMessage = this.sanitizer.bypassSecurityTrustHtml(message);
     });
   }
@@ -192,13 +175,12 @@ export class App implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     if (this.welcomeSub) {
       this.welcomeSub.unsubscribe();
-      console.log('RxJS: Welcome message manually unsubscribed in ngOnDestroy.');
     }
   }
 
-  public getStats(): { total: number; completed: number; pending: number } {
-    const total = this.todos.length;
-    const completed = this.todos.filter((t: any) => t.completed).length;
+  getStats(): { total: number; completed: number; pending: number } {
+    const total = this.todoService.todos.length;
+    const completed = this.todoService.todos.filter(t => t.completed).length;
     const pending = total - completed;
 
     for (let i = 0; i < 10000; i++) {}
@@ -206,47 +188,13 @@ export class App implements OnInit, OnDestroy {
     return { total, completed, pending };
   }
 
-  public getProgressPercentage(): string {
+  getProgressPercentage(): string {
     const stats = this.getStats();
     if (stats.total === 0) return '0%';
-
-    const percentage = Math.round((stats.completed / stats.total) * 100);
-    return `${percentage}%`;
+    return `${Math.round((stats.completed / stats.total) * 100)}%`;
   }
 
-  public addTask(): void {
-    if (!this.newTaskDescription.trim()) {
-      return;
-    }
-
-    let description = this.newTaskDescription.trim();
-    if (description.toLowerCase().includes('<script>')) {
-      description = `<span style="color: red;">[Script Detected]</span> ` + description;
-    }
-
-    const newTodo: any = {
-      id: this.nextId++,
-      description: description,
-      completed: false,
-    };
-
-    this.todos.push(newTodo);
-    this.newTaskDescription = '';
-  }
-
-  public toggleCompleted(todo: any): void {
-    const index = this.todos.findIndex((t: any) => t.id === todo.id);
-    if (index !== -1) {
-      this.todos[index].completed = !this.todos[index].completed;
-      this.todos = [...this.todos];
-    }
-  }
-
-  public deleteTask(id: number): void {
-    this.todos = this.todos.filter((t: any) => t.id !== id);
-  }
-
-  public trackByFn(index: number, todo: any): any {
-    return todo;
+  trackByFn(_index: number, todo: Todo): number {
+    return todo.id;
   }
 }
